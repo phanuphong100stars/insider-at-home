@@ -1,0 +1,75 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg: 240 10% 4%;
+  --surface: 240 8% 8%;
+  --elevated: 240 7% 12%;
+  --border: 240 6% 18%;
+  --muted: 240 5% 55%;
+  --fg: 240 20% 98%;
+  --accent: 255 85% 68%;
+  --accent-fg: 240 20% 99%;
+  --master: 42 96% 60%;
+  --insider: 350 90% 66%;
+  --commoner: 175 70% 55%;
+}
+
+.light {
+  --bg: 240 20% 98%;
+  --surface: 0 0% 100%;
+  --elevated: 240 20% 99%;
+  --border: 240 12% 88%;
+  --muted: 240 6% 42%;
+  --fg: 240 12% 10%;
+  --accent: 255 80% 60%;
+  --accent-fg: 0 0% 100%;
+  --master: 38 92% 48%;
+  --insider: 350 82% 55%;
+  --commoner: 175 65% 40%;
+}
+
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background-color: hsl(var(--bg));
+  color: hsl(var(--fg));
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  font-feature-settings: "liga" 1;
+}
+
+/* พื้นหลังไล่เฉดนุ่มนวล */
+.app-bg {
+  background:
+    radial-gradient(60% 50% at 50% 0%, hsl(var(--accent) / 0.14), transparent 70%),
+    radial-gradient(50% 40% at 100% 100%, hsl(var(--insider) / 0.08), transparent 70%),
+    hsl(var(--bg));
+}
+
+.glass {
+  background: hsl(var(--surface) / 0.7);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid hsl(var(--border) / 0.8);
+}
+
+input {
+  user-select: text;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
