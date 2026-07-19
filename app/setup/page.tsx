@@ -13,6 +13,7 @@ import { useSettings } from "@/hooks/useSettings";
 import { useSound } from "@/hooks/useSound";
 import { useHaptics } from "@/hooks/useHaptics";
 import { loadWords, pickWord } from "@/lib/words";
+import { loadRecent, recordWord } from "@/lib/wordHistory";
 import { PageShell } from "@/components/common/PageShell";
 import { GlassCard } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -100,7 +101,8 @@ export default function SetupPage() {
       let word = customWord.trim();
       if (wordMode === "random") {
         const data = await loadWords();
-        word = pickWord(data);
+        word = pickWord(data, loadRecent(settings.noRepeatWindow));
+        recordWord(word); // เก็บเฉพาะคำสุ่ม (custom ไม่นับ)
       }
       start({
         players,

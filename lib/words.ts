@@ -1,5 +1,6 @@
 import type { WordData } from "@/types";
 import { shuffle } from "./shuffle";
+import { hashWord } from "./wordHistory";
 
 /** Flatten grouped word data into a de-duped flat list. */
 export function flattenWords(data: WordData): string[] {
@@ -20,20 +21,21 @@ export function flattenWords(data: WordData): string[] {
 /**
  * สุ่มคำ กระจายสม่ำเสมอ: เลือกหมวดแบบสุ่มก่อน แล้วสุ่มคำในหมวด
  * (กันไม่ให้หมวดที่มีคำเยอะครองโอกาสมากเกินไป).
- * `avoid` = คำล่าสุด กันออกซ้ำติดกัน.
+ * `exclude` = set ของ hash คำที่ห้ามออก (no-repeat window). ครอบคำล่าสุดด้วย.
  */
-export function pickWord(data: WordData, avoid?: string | null): string {
+export function pickWord(data: WordData, exclude?: Set<string>): string {
   const categories = Object.values(data.categories).filter((c) => c.length > 0);
   if (categories.length === 0) throw new Error("ไม่มีคำในคลัง");
 
-  for (let attempt = 0; attempt < 8; attempt++) {
+  let word = "";
+  for (let attempt = 0; attempt < 60; attempt++) {
     const cat = shuffle(categories)[0]!;
-    const word = shuffle(cat)[0]!.trim();
-    if (word && word !== avoid) return word;
+    word = shuffle(cat)[0]!.trim();
+    if (word && !exclude?.has(hashWord(word))) return word;
   }
-  // fallback: หยิบคำแรกที่ไม่ตรง avoid
+  // fallback: window ครอบเกือบทั้ง pool — หาคำแรกที่ไม่ถูกกัน ไม่งั้นยอมซ้ำ
   const all = flattenWords(data);
-  return all.find((w) => w !== avoid) ?? all[0]!;
+  return all.find((w) => !exclude?.has(hashWord(w))) ?? word ?? all[0]!;
 }
 
 let cache: WordData | null = null;

@@ -226,3 +226,133 @@ Config + roster + settings เท่านั้นที่ลง LocalStorage 
 - Theme: `next-themes`; icons: `lucide-react`.
 - PWA: hand-rolled `public/sw.js` + `public/manifest.webmanifest` (ไม่ใช้ `next-pwa`).
 - ไฟล์เสริม: `hooks/useCountdown.ts`, `lib/cn.ts`, `lib/id.ts`.
+
+---
+
+# Feature Spec: No-Repeat Word Window
+
+## 12. Objective
+
+ให้ผู้ใช้ตั้งได้ว่า **กี่เกมล่าสุด** ที่คำลับ (สุ่ม) จะไม่ซ้ำกัน. ตั้ง `N` เกม → ในช่วง N เกมล่าสุด คำสุ่มจะไม่ออกซ้ำ; พ้น N เกมแล้วคำเดิมกลับมาออกได้.
+
+**ผู้ใช้:** กลุ่มที่เล่นหลายรอบติดกัน ไม่อยากเจอคำเดิมเร็วเกินไป.
+**Success:** เล่นสุ่มติดกัน ≤ N รอบ ไม่มีคำลับซ้ำ; รอบที่ N+1 คำแรกสุดมีสิทธิ์กลับมา; ปิดแอปเปิดใหม่ยังจำได้.
+
+## 13. Decisions (ตัดสินแล้ว)
+
+| หัวข้อ | เลือก | เหตุผล |
+|---|---|---|
+| จำคำยังไง | **เก็บ hash ลง LocalStorage** | ไม่เก็บ plaintext ของคำลับ — เคารพ boundary §7 |
+| อัลกอริทึม hash | **FNV-1a 32-bit (sync)** ไม่ใช่ SHA-256 | `words-th.json` เป็น plaintext bundled = public อยู่แล้ว, crypto strength ไม่ช่วย privacy จริง (hash pool ย้อนได้). FNV sync → `pickWord` ไม่ต้อง async, ไม่พึ่ง `crypto.subtle`, โค้ดน้อย. Collision หายากและไม่มีผลร้าย (แค่กันคำเกิน 1 คำ) |
+| ขอบเขต | **คำสุ่มเท่านั้น** | คำ custom ที่ผู้ใช้พิมพ์เอง = เจตนาชัด ไม่นับ ไม่กัน |
+| ที่ตั้งค่า + default | **Settings, default 20** | อยู่รวมกับ theme/sound/haptics |
+| range | `0`–`100`, `0` = ปิด | max 100 << pool ~1000 กันตันคำ |
+| window ตัน (ไม่เหลือคำ) | fallback ปล่อยคำออก (ยอมซ้ำ) | กัน infinite loop; เกิดยากที่ N≤100 |
+
+## 14. Data Model
+
+```ts
+// types/index.ts — Settings เพิ่ม field
+export type Settings = {
+  animations: boolean;
+  sound: boolean;
+  haptics: boolean;
+  theme: ThemeMode;
+  noRepeatWindow: number; // 0 = ปิด, default 20, max 100
+};
+```
+
+- LocalStorage key ใหม่: `insider.wordHistory` = `string[]` (hex hash, ใหม่สุดท้าย array), cap `MAX_HISTORY = 500`.
+- เก็บเฉพาะ hash ของ **คำสุ่ม** ที่ถูกใช้จริงตอนเริ่มเกม. คำ custom ไม่บันทึก.
+
+## 15. Project Structure (เพิ่ม)
+
+```
+lib/
+  wordHistory.ts   → hashWord(), loadRecent(window), recordWord()  + .test.ts
+  words.ts         → pickWord() รับ exclude?: Set<string>
+```
+
+## 16. Code Style / API
+
+```ts
+// lib/wordHistory.ts
+const KEY = "insider.wordHistory";
+const MAX_HISTORY = 500;
+
+/** FNV-1a 32-bit → hex. Sync, deterministic. ไม่เก็บ plaintext. */
+export function hashWord(w: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < w.length; i++) {
+    h ^= w.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16);
+}
+
+/** hash ของ N คำสุ่มล่าสุด (window<=0 → set ว่าง = ไม่กัน). */
+export function loadRecent(window: number): Set<string> {
+  if (window <= 0) return new Set();
+  return new Set(loadJSON<string[]>(KEY, []).slice(-window));
+}
+
+/** บันทึกคำสุ่มที่ใช้ (เก็บ hash, trim ที่ MAX_HISTORY). */
+export function recordWord(word: string): void {
+  const all = loadJSON<string[]>(KEY, []);
+  all.push(hashWord(word));
+  saveJSON(KEY, all.slice(-MAX_HISTORY));
+}
+```
+
+```ts
+// lib/words.ts — pickWord รับ exclude, retry เลี่ยงคำใน window
+export function pickWord(data: WordData, exclude?: Set<string>): string {
+  const pool = Object.values(data.categories).flat();
+  let last = "";
+  for (let i = 0; i < 60; i++) {
+    last = pool[Math.floor(Math.random() * pool.length)]!;
+    if (!exclude?.has(hashWord(last))) return last;
+  }
+  return last; // window ตันทั้ง pool → ยอมซ้ำ
+}
+```
+
+```ts
+// app/setup/page.tsx handleStart — flow เดิม + record
+if (wordMode === "random") {
+  const data = await loadWords();
+  word = pickWord(data, loadRecent(settings.noRepeatWindow));
+  recordWord(word); // เฉพาะคำสุ่ม
+}
+// wordMode === "manual": ไม่ record ไม่ exclude
+```
+
+Settings UI: เพิ่ม `Stepper` (หรือ segmented) สำหรับ `noRepeatWindow` ในหน้า Settings, ใช้ `setSetting("noRepeatWindow", n)`. label ไทย เช่น "กันคำซ้ำ (กี่เกมล่าสุด)", `0` แสดง "ปิด".
+
+## 17. Testing Strategy (เพิ่ม)
+
+`lib/wordHistory.test.ts` + ขยาย `lib/words.test.ts` (Vitest):
+- `hashWord` deterministic (input เดิม → hash เดิม), คำต่างกันคน hash ต่างกัน (sample จาก pool จริง ไม่มี collision)
+- `loadRecent(0)` → set ว่าง; `loadRecent(N)` → เอา N ตัวท้าย
+- `recordWord` push แล้ว cap ที่ MAX_HISTORY
+- `pickWord(data, exclude)` ไม่ออกคำที่อยู่ใน exclude (จน exclude ไม่ครอบทั้ง pool)
+- จำลองเล่น N+2 รอบ: บันทึกทุกครั้ง, ยืนยันไม่มีซ้ำใน N รอบติดกัน, รอบ N+1 คำแรกกลับมาได้
+- window ครอบทั้ง pool → pickWord ยัง return คำ (fallback ไม่ค้าง)
+
+## 18. Boundaries (แก้ §7)
+
+**Never (ปรับถ้อยคำ):** ไม่เก็บ **plaintext** ของคำลับ หรือบทบาท/assignment ที่ยังเล่นอยู่ ลง storage/URL/log. 
+→ **อนุญาต:** เก็บ **one-way hash** ของคำสุ่มที่ใช้ไปแล้ว (เกมจบ) เพื่อกันซ้ำ. ไม่เก็บว่าใครได้บทบาทอะไร.
+
+**Always:** respect `settings.noRepeatWindow`; scope = คำสุ่มเท่านั้น; `pickWord` มี fallback กันค้าง.
+**Ask first:** เปลี่ยน algorithm hash เป็น crypto; เก็บ history เกิน hash (เช่น timestamp/plaintext).
+
+## 19. Decisions (เดิม Open Questions)
+
+- **ปุ่ม "ล้างประวัติคำ":** ✅ มี — ปุ่มใน Settings เรียก `clearHistory()` reset `insider.wordHistory`.
+- **migrate settings เก่า:** merge DEFAULTS ใน `useSettings` (`{...DEFAULTS, ...loaded}`) รองรับ `noRepeatWindow` อัตโนมัติ ไม่ต้องทำเพิ่ม.
+
+## 20. Status: ✅ Implemented
+
+- UI ใช้ **preset chips** (ปิด/10/20/50/100) แทน stepper — เร็วกว่ากด ±1.
+- 20 tests ผ่าน (`lib/wordHistory.test.ts` + `lib/words.test.ts`), typecheck + lint + build สะอาด.

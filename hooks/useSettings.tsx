@@ -18,6 +18,7 @@ const DEFAULTS: Settings = {
   sound: true,
   haptics: true,
   theme: "dark",
+  noRepeatWindow: 20,
 };
 
 type Ctx = {

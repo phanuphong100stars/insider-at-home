@@ -36,7 +36,11 @@ export type Settings = {
   sound: boolean;
   haptics: boolean;
   theme: ThemeMode;
+  /** กันคำสุ่มซ้ำในกี่เกมล่าสุด. 0 = ปิด. */
+  noRepeatWindow: number;
 };
+
+export const NO_REPEAT_MAX = 100;
 
 export type WordData = {
   categories: Record<string, string[]>;

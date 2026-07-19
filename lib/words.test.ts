@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { flattenWords, pickWord } from "./words";
+import { hashWord } from "./wordHistory";
 import type { WordData } from "@/types";
 
 const data = JSON.parse(
@@ -27,16 +28,36 @@ describe("words-th.json", () => {
 });
 
 describe("pickWord", () => {
-  it("ไม่ออกคำที่ระบุใน avoid", () => {
+  it("ไม่ออกคำที่อยู่ใน exclude (hash set)", () => {
     const all = flattenWords(data);
-    const avoid = all[0]!;
-    for (let i = 0; i < 200; i++) {
-      expect(pickWord(data, avoid)).not.toBe(avoid);
+    const banned = all.slice(0, 20);
+    const exclude = new Set(banned.map(hashWord));
+    for (let i = 0; i < 300; i++) {
+      expect(banned).not.toContain(pickWord(data, exclude));
     }
   });
 
   it("คำที่ออกมาอยู่ในคลังจริง", () => {
     const set = new Set(flattenWords(data));
     for (let i = 0; i < 100; i++) expect(set.has(pickWord(data))).toBe(true);
+  });
+
+  it("exclude ครอบทั้ง pool → ยัง return คำ ไม่ค้าง (fallback)", () => {
+    const all = flattenWords(data);
+    const exclude = new Set(all.map(hashWord));
+    const w = pickWord(data, exclude);
+    expect(typeof w).toBe("string");
+    expect(w.length).toBeGreaterThan(0);
+  });
+
+  it("เล่นติดกัน N รอบ record ทุกครั้ง → ไม่ซ้ำใน window", () => {
+    const N = 15;
+    const used: string[] = [];
+    for (let i = 0; i < N; i++) {
+      const exclude = new Set(used.slice(-N).map(hashWord));
+      const w = pickWord(data, exclude);
+      expect(used.slice(-N)).not.toContain(w);
+      used.push(w);
+    }
   });
 });
